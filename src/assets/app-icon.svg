@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Argus Panoptes: the watching eye -->
+  <rect width="512" height="512" rx="112" fill="#0b0f1a"/>
+  <!-- tick ring -->
+  <circle cx="256" cy="256" r="196" fill="none" stroke="#134e4a" stroke-width="10"
+          stroke-dasharray="4 24.5" stroke-linecap="round"/>
+  <!-- eye lens -->
+  <path d="M76 256 C 168 132, 344 132, 436 256 C 344 380, 168 380, 76 256 Z"
+        fill="none" stroke="#2dd4bf" stroke-width="18" stroke-linejoin="round"/>
+  <!-- iris -->
+  <circle cx="256" cy="256" r="74" fill="none" stroke="#2dd4bf" stroke-width="18"/>
+  <!-- pupil -->
+  <circle cx="256" cy="256" r="26" fill="#2dd4bf"/>
+  <!-- scan glint -->
+  <circle cx="232" cy="230" r="9" fill="#0b0f1a"/>
+</svg>
