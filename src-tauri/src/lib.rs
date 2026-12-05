@@ -2,6 +2,7 @@ mod auth;
 mod config;
 mod config_io;
 mod fleet;
+mod install;
 mod logs;
 
 use fleet::BotStatus;
@@ -48,6 +49,21 @@ fn set_config(name: String, path: Vec<String>, value: serde_json::Value) -> Resu
 
 use auth::{auth_login, auth_logout, auth_poll, auth_status, AuthState};
 
+#[tauri::command]
+async fn check_updates() -> Vec<install::UpdateInfo> {
+    install::check_updates().await
+}
+
+#[tauri::command]
+async fn install_bot(name: String) -> Result<String, String> {
+    install::install_bot(&name).await
+}
+
+#[tauri::command]
+fn uninstall_bot(name: String) -> Result<(), String> {
+    install::uninstall_bot(&name)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -66,7 +82,10 @@ pub fn run() {
             auth_status,
             auth_login,
             auth_poll,
-            auth_logout
+            auth_logout,
+            check_updates,
+            install_bot,
+            uninstall_bot
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
