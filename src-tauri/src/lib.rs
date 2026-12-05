@@ -1,0 +1,73 @@
+mod auth;
+mod config;
+mod config_io;
+mod fleet;
+mod logs;
+
+use fleet::BotStatus;
+
+#[tauri::command]
+fn list_fleet() -> Vec<BotStatus> {
+    let cfg = config::load_or_default();
+    fleet::list_fleet(&cfg)
+}
+
+#[tauri::command]
+fn start_bot(name: String) -> Result<u32, String> {
+    let cfg = config::load_or_default();
+    fleet::start_bot(&cfg, &name)
+}
+
+#[tauri::command]
+fn stop_bot(name: String) -> Result<Vec<u32>, String> {
+    let cfg = config::load_or_default();
+    fleet::stop_bot(&cfg, &name)
+}
+
+#[tauri::command]
+fn read_bot_log(name: String, tail: Option<usize>) -> String {
+    let cfg = config::load_or_default();
+    logs::read_bot_log(&cfg, &name, tail.unwrap_or(200))
+}
+
+#[tauri::command]
+fn read_merged_log(tail: Option<usize>) -> String {
+    let cfg = config::load_or_default();
+    logs::read_merged_log(&cfg, tail.unwrap_or(50))
+}
+
+#[tauri::command]
+fn get_config(name: String) -> Result<serde_json::Value, String> {
+    config_io::read_config(&name)
+}
+
+#[tauri::command]
+fn set_config(name: String, path: Vec<String>, value: serde_json::Value) -> Result<serde_json::Value, String> {
+    config_io::set_config(&name, &path, value)
+}
+
+use auth::{auth_login, auth_logout, auth_poll, auth_status, AuthState};
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .manage(AuthState {
+            challenges: std::sync::Mutex::new(std::collections::HashMap::new()),
+        })
+        .invoke_handler(tauri::generate_handler![
+            list_fleet,
+            start_bot,
+            stop_bot,
+            read_bot_log,
+            read_merged_log,
+            get_config,
+            set_config,
+            auth_status,
+            auth_login,
+            auth_poll,
+            auth_logout
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

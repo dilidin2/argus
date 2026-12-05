@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Argus</title>
+    <script type="module" src="/main.js"></script>
+  </head>
+
+  <body>
+    <div class="bg" aria-hidden="true">
+      <div class="nebula n1"></div>
+      <div class="nebula n2"></div>
+      <div class="nebula n3"></div>
+      <div id="stars"></div>
+      <div class="grain"></div>
+    </div>
+
+    <div id="app">
+      <aside id="sidebar">
+        <div class="brand">
+          <svg class="logo" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="lg" x1="0" y1="0" x2="48" y2="48">
+                <stop offset="0" stop-color="#a78bfa" />
+                <stop offset="1" stop-color="#22d3ee" />
+              </linearGradient>
+            </defs>
+            <g class="orbit">
+              <circle cx="24" cy="24" r="20" stroke="url(#lg)" stroke-width="1" stroke-dasharray="3 6" opacity="0.6" />
+              <circle cx="24" cy="4" r="2" fill="#22d3ee" />
+              <circle cx="44" cy="24" r="1.6" fill="#a78bfa" />
+              <circle cx="24" cy="44" r="1.6" fill="#a78bfa" opacity="0.7" />
+              <circle cx="4" cy="24" r="2" fill="#22d3ee" opacity="0.7" />
+            </g>
+            <path d="M8 24c5-7 10-10.5 16-10.5S35 17 40 24c-5 7-10 10.5-16 10.5S13 31 8 24Z" stroke="url(#lg)" stroke-width="1.8" />
+            <circle cx="24" cy="24" r="5.5" fill="url(#lg)" />
+            <circle cx="24" cy="24" r="2.2" fill="#06060b" />
+          </svg>
+          <div class="titles">
+            <h1>ARGUS</h1>
+            <div class="sub">observatory</div>
+          </div>
+        </div>
+        <nav id="bots" aria-label="bots"></nav>
+        <div class="sidebar-foot">
+          <button id="btn-auth" class="ghost">Twitch auth</button>
+        </div>
+      </aside>
+
+      <main id="content">
+        <div id="detail">
+          <div class="detail-head">
+            <span id="detail-glyph"></span>
+            <div>
+              <div id="detail-name">—</div>
+              <div id="detail-sub"></div>
+            </div>
+            <span id="detail-state" class="state"></span>
+          </div>
+
+          <div class="detail-grid">
+            <section class="config" aria-label="config">
+              <div class="pane-title">Config</div>
+              <div id="config-form"></div>
+            </section>
+            <section class="logs" aria-label="logs">
+              <div class="logbar">
+                <span class="pane-title">Logs</span>
+                <label class="autos">
+                  <input type="checkbox" id="autoscroll" checked /> follow
+                </label>
+              </div>
+              <pre id="log"></pre>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div id="auth-modal" class="modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="Twitch auth">
+        <div class="modal-head">
+          <span class="pane-title">Twitch auth</span>
+          <button id="auth-close" class="ghost">close</button>
+        </div>
+        <div id="auth-body"></div>
+      </div>
+    </div>
+  </body>
+</html>
