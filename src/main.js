@@ -102,6 +102,15 @@ function syncHead() {
   const pill = $("detail-state");
   pill.textContent = state;
   pill.className = "state " + state;
+  const rs = $("btn-runstop");
+  rs.textContent = b.running ? "stop" : "start";
+  rs.className = b.running ? "stop" : "start";
+  rs.disabled = !b.installed;
+  rs.onclick = async () => {
+    rs.disabled = true;
+    try { await invoke(b.running ? "stop_bot" : "start_bot", { name: b.name }); }
+    finally { await refreshFleet(); }
+  };
   renderRelease(b);
 }
 
