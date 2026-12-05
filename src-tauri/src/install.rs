@@ -36,15 +36,12 @@ fn bin_link(name: &str) -> Option<PathBuf> {
 
 /// The binary file name for a bot (from its fleet `binary` path).
 fn bin_name(cfg: &FleetConfig, name: &str) -> Option<String> {
-    cfg.bots
-        .iter()
-        .find(|b| b.name == name)
-        .map(|b| {
-            PathBuf::from(&b.binary)
-                .file_name()
-                .map(|f| f.to_string_lossy().into_owned())
-                .unwrap_or_else(|| name.to_string())
-        })
+    cfg.bots.iter().find(|b| b.name == name).map(|b| {
+        PathBuf::from(&b.binary)
+            .file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_else(|| name.to_string())
+    })
 }
 
 /// Version currently active for a bot, parsed from the managed symlink, if any.
@@ -68,7 +65,6 @@ async fn client() -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
         .user_agent(format!("{ORG}-argus"))
         .build()
-        .map_err(reqwest::Error::from)
 }
 
 async fn latest_release(name: &str) -> Result<(String, String, String), String> {
@@ -110,10 +106,7 @@ pub async fn check_updates() -> Vec<UpdateInfo> {
     let mut out = Vec::new();
     for bot in &cfg.bots {
         let installed = installed_version(&bot.name);
-        let latest = latest_release(&bot.name)
-            .await
-            .ok()
-            .map(|(tag, _, _)| tag);
+        let latest = latest_release(&bot.name).await.ok().map(|(tag, _, _)| tag);
         let update_available = match (&installed, &latest) {
             (Some(i), Some(l)) => i != l,
             (None, Some(_)) => true,
@@ -175,8 +168,7 @@ pub async fn install_bot(name: &str) -> Result<String, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&dest, fs::Permissions::from_mode(0o755))
-            .map_err(|e| e.to_string())?;
+        fs::set_permissions(&dest, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
     }
 
     // Point ~/.local/bin/<bin> at the managed binary.
@@ -198,12 +190,11 @@ pub fn uninstall_bot(name: &str) -> Result<(), String> {
     if dir.exists() {
         fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
     }
-    if let Some(link) = bin_link(name) {
-        if let Ok(target) = fs::read_link(&link) {
-            if target.starts_with(bins_dir()) {
-                let _ = fs::remove_file(&link);
-            }
-        }
+    if let Some(link) = bin_link(name)
+        && let Ok(target) = fs::read_link(&link)
+        && target.starts_with(bins_dir())
+    {
+        let _ = fs::remove_file(&link);
     }
     Ok(())
 }

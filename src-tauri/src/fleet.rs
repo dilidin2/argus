@@ -24,9 +24,13 @@ pub struct BotStatus {
 /// matches one of the given executable basenames.
 fn scan_processes(names: &[String]) -> Vec<(u32, String, String)> {
     let mut out = Vec::new();
-    let Ok(entries) = fs::read_dir("/proc") else { return out };
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return out;
+    };
     for entry in entries.flatten() {
-        let Some(pid) = entry.file_name().to_string_lossy().parse::<u32>().ok() else { continue };
+        let Some(pid) = entry.file_name().to_string_lossy().parse::<u32>().ok() else {
+            continue;
+        };
         let comm = fs::read_to_string(entry.path().join("comm")).unwrap_or_default();
         let comm = comm.trim().to_string();
         let cmdline = fs::read_to_string(entry.path().join("cmdline"))
@@ -36,12 +40,11 @@ fn scan_processes(names: &[String]) -> Vec<(u32, String, String)> {
             .to_string();
         // Skip zombies: a detached bot that exited lingers as a zombie and
         // would otherwise be misreported as running.
-        if let Ok(stat) = fs::read_to_string(entry.path().join("stat")) {
-            if let Some(rp) = stat.rfind(')') {
-                if stat[rp + 1..].starts_with('Z') {
-                    continue;
-                }
-            }
+        if let Ok(stat) = fs::read_to_string(entry.path().join("stat"))
+            && let Some(rp) = stat.rfind(')')
+            && stat[rp + 1..].starts_with('Z')
+        {
+            continue;
         }
         for name in names {
             let base = std::path::Path::new(name)
@@ -66,7 +69,9 @@ pub fn list_fleet(cfg: &config::FleetConfig) -> Vec<BotStatus> {
         .map(|b| {
             let match_pid = procs
                 .iter()
-                .find(|(_, _, cmdline)| cmdline.contains(&b.binary) || cmdline.contains(b.name.as_str()))
+                .find(|(_, _, cmdline)| {
+                    cmdline.contains(&b.binary) || cmdline.contains(b.name.as_str())
+                })
                 .map(|(pid, _, _)| *pid);
             BotStatus {
                 name: b.name.clone(),
@@ -102,10 +107,10 @@ fn resolve_binary(binary: &str) -> Option<std::path::PathBuf> {
 }
 
 fn expand_tilde(s: &str) -> String {
-    if let Some(rest) = s.strip_prefix("~/") {
-        if let Some(home) = dirs::home_dir() {
-            return home.join(rest).to_string_lossy().into_owned();
-        }
+    if let Some(rest) = s.strip_prefix("~/")
+        && let Some(home) = dirs::home_dir()
+    {
+        return home.join(rest).to_string_lossy().into_owned();
     }
     s.to_string()
 }
@@ -125,7 +130,8 @@ pub fn start_bot(cfg: &config::FleetConfig, name: &str) -> Result<u32, String> {
         return Err(format!("{name} is already running"));
     }
 
-    let binary = resolve_binary(&bot.binary).ok_or_else(|| format!("binary not found: {}", bot.binary))?;
+    let binary =
+        resolve_binary(&bot.binary).ok_or_else(|| format!("binary not found: {}", bot.binary))?;
 
     // log target: captured stdout log
     let log_dir = config::captured_log_dir();
@@ -135,9 +141,7 @@ pub fn start_bot(cfg: &config::FleetConfig, name: &str) -> Result<u32, String> {
         .append(true)
         .open(log_dir.join(format!("{}.log", bot.name)))
         .map_err(|e| e.to_string())?;
-    let log_err = log_file
-        .try_clone()
-        .map_err(|e| e.to_string())?;
+    let log_err = log_file.try_clone().map_err(|e| e.to_string())?;
 
     let mut cmd = Command::new(&binary);
     cmd.args(&bot.args)

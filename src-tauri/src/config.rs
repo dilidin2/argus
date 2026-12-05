@@ -52,12 +52,11 @@ pub fn captured_log_dir() -> PathBuf {
 
 pub fn load_or_default() -> FleetConfig {
     let path = config_path();
-    if path.exists() {
-        if let Ok(raw) = fs::read_to_string(&path) {
-            if let Ok(cfg) = serde_json::from_str::<FleetConfig>(&raw) {
-                return cfg;
-            }
-        }
+    if path.exists()
+        && let Ok(raw) = fs::read_to_string(&path)
+        && let Ok(cfg) = serde_json::from_str::<FleetConfig>(&raw)
+    {
+        return cfg;
     }
     default_fleet()
 }
@@ -73,12 +72,48 @@ fn default_fleet() -> FleetConfig {
     };
     FleetConfig {
         bots: vec![
-            BotConfig { name: "phonema".into(), binary: bin("phonema"), channel: "phonema_".into(), log_path: None, args: vec![] },
-            BotConfig { name: "kairos".into(), binary: bin("kairos"), channel: "spellingbees".into(), log_path: Some("~/.local/state/kairos/kairos-{date}.log".into()), args: vec![] },
-            BotConfig { name: "visema".into(), binary: bin("visema"), channel: "spellacervi".into(), log_path: None, args: vec![] },
-            BotConfig { name: "melos".into(), binary: bin("melos"), channel: "spellacervi".into(), log_path: None, args: vec![] },
-            BotConfig { name: "logos".into(), binary: bin("logos"), channel: String::new(), log_path: None, args: vec![] },
-            BotConfig { name: "lexis".into(), binary: bin("lexis"), channel: "spellacervi".into(), log_path: None, args: vec![] },
+            BotConfig {
+                name: "phonema".into(),
+                binary: bin("phonema"),
+                channel: "phonema_".into(),
+                log_path: None,
+                args: vec![],
+            },
+            BotConfig {
+                name: "kairos".into(),
+                binary: bin("kairos"),
+                channel: "spellingbees".into(),
+                log_path: Some("~/.local/state/kairos/kairos-{date}.log".into()),
+                args: vec![],
+            },
+            BotConfig {
+                name: "visema".into(),
+                binary: bin("visema"),
+                channel: "spellacervi".into(),
+                log_path: None,
+                args: vec![],
+            },
+            BotConfig {
+                name: "melos".into(),
+                binary: bin("melos"),
+                channel: "spellacervi".into(),
+                log_path: None,
+                args: vec![],
+            },
+            BotConfig {
+                name: "logos".into(),
+                binary: bin("logos"),
+                channel: String::new(),
+                log_path: None,
+                args: vec![],
+            },
+            BotConfig {
+                name: "lexis".into(),
+                binary: bin("lexis"),
+                channel: "spellacervi".into(),
+                log_path: None,
+                args: vec![],
+            },
         ],
     }
 }

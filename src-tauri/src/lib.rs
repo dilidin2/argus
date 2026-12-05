@@ -43,11 +43,15 @@ fn get_config(name: String) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn set_config(name: String, path: Vec<String>, value: serde_json::Value) -> Result<serde_json::Value, String> {
+fn set_config(
+    name: String,
+    path: Vec<String>,
+    value: serde_json::Value,
+) -> Result<serde_json::Value, String> {
     config_io::set_config(&name, &path, value)
 }
 
-use auth::{auth_login, auth_logout, auth_poll, auth_status, AuthState};
+use auth::{AuthState, auth_login, auth_logout, auth_poll, auth_status};
 
 #[tauri::command]
 async fn check_updates() -> Vec<install::UpdateInfo> {

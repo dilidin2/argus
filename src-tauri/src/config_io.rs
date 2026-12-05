@@ -1,6 +1,6 @@
 //! Read/write each bot's native config file as a generic JSON value.
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -22,8 +22,11 @@ fn config_file(name: &str) -> Option<PathBuf> {
     p.exists().then_some(p)
 }
 
-fn ext(p: &PathBuf) -> String {
-    p.extension().and_then(|s| s.to_str()).unwrap_or("").to_string()
+fn ext(p: &Path) -> String {
+    p.extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_string()
 }
 
 pub fn read_config(name: &str) -> Result<Value, String> {

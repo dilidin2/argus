@@ -25,7 +25,10 @@ fn expand(s: &str) -> String {
     let date = {
         use std::time::{SystemTime, UNIX_EPOCH};
         // Minimal YYYY-MM-DD from epoch seconds (UTC).
-        let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let days = secs / 86400;
         // Civil-from-days (Howard Hinnant algorithm), compact.
         let z = days + 719468;
@@ -41,10 +44,10 @@ fn expand(s: &str) -> String {
         format!("{y:04}-{m:02}-{d:02}")
     };
     let s = s.replace("{date}", &date);
-    if let Some(rest) = s.strip_prefix("~/") {
-        if let Some(home) = dirs::home_dir() {
-            return home.join(rest).to_string_lossy().into_owned();
-        }
+    if let Some(rest) = s.strip_prefix("~/")
+        && let Some(home) = dirs::home_dir()
+    {
+        return home.join(rest).to_string_lossy().into_owned();
     }
     s
 }

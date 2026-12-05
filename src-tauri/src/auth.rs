@@ -57,7 +57,10 @@ pub fn auth_status() -> Vec<AccountStatus> {
 
 /// Start a device-flow login for an account; returns the code to show.
 #[tauri::command]
-pub fn auth_login(account: String, state: State<'_, AuthState>) -> Result<serde_json::Value, String> {
+pub fn auth_login(
+    account: String,
+    state: State<'_, AuthState>,
+) -> Result<serde_json::Value, String> {
     let acc = account_of(&account)?;
     let ch = twitch_auth::begin_login(acc).map_err(|e| e.to_string())?;
     state
@@ -73,7 +76,10 @@ pub fn auth_login(account: String, state: State<'_, AuthState>) -> Result<serde_
 
 /// Poll an in-flight login. Frontend calls this on an interval.
 #[tauri::command]
-pub fn auth_poll(account: String, state: State<'_, AuthState>) -> Result<serde_json::Value, String> {
+pub fn auth_poll(
+    account: String,
+    state: State<'_, AuthState>,
+) -> Result<serde_json::Value, String> {
     let acc = account_of(&account)?;
     let ch = state
         .challenges
