@@ -171,6 +171,19 @@ pub fn start_bot(cfg: &config::FleetConfig, name: &str) -> Result<u32, String> {
     Ok(pid)
 }
 
+/// Reap exited children so stopped bots do not linger as zombies under argus.
+pub fn start_reaper() {
+    std::thread::spawn(|| loop {
+        let mut status = 0;
+        // SAFETY: waitpid(-1, ...) on our own children; status is a valid out param.
+        let pid = unsafe { libc::waitpid(-1, &mut status, libc::WNOHANG) };
+        if pid > 0 {
+            continue;
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    });
+}
+
 /// Stop a bot by sending SIGTERM to its process(es).
 pub fn stop_bot(cfg: &config::FleetConfig, name: &str) -> Result<Vec<u32>, String> {
     let bot = cfg
@@ -195,4 +208,52 @@ pub fn stop_bot(cfg: &config::FleetConfig, name: &str) -> Result<Vec<u32>, Strin
         return Err(format!("{name} was not running"));
     }
     Ok(pids)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn zombie_children() -> Vec<u32> {
+        let Ok(entries) = fs::read_dir("/proc") else {
+            return Vec::new();
+        };
+        let me = std::process::id().to_string();
+        let mut out = Vec::new();
+        for entry in entries.flatten() {
+            let pid = entry.file_name().to_string_lossy().to_string();
+            let Ok(stat) = fs::read_to_string(entry.path().join("stat")) else {
+                continue;
+            };
+            // stat format: pid (comm) state ppid ...
+            let Some(rp) = stat.rfind(')') else { continue };
+            let rest: Vec<&str> = stat[rp + 1..].split_whitespace().collect();
+            if rest.first() == Some(&"Z") && rest.get(1) == Some(&me.as_str()) {
+                if let Ok(p) = pid.parse() {
+                    out.push(p);
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn reaper_cleans_exited_children() {
+        start_reaper();
+        let cfg = config::FleetConfig {
+            bots: vec![config::BotConfig {
+                name: "sleeper".into(),
+                binary: "/bin/sleep".into(),
+                channel: String::new(),
+                log_path: None,
+                args: vec!["1".into()],
+            }],
+        };
+        let _pid = start_bot(&cfg, "sleeper").expect("start");
+        std::thread::sleep(Duration::from_secs(5));
+        assert!(zombie_children().is_empty(), "zombies left: {:?}", zombie_children());
+        let _ = std::fs::remove_file(
+            config::captured_log_dir().join("sleeper.log"),
+        );
+    }
 }

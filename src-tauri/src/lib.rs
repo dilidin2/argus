@@ -72,6 +72,10 @@ fn uninstall_bot(name: String) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .setup(|_app| {
+            fleet::start_reaper();
+            Ok(())
+        })
         .manage(AuthState {
             challenges: std::sync::Mutex::new(std::collections::HashMap::new()),
         })
