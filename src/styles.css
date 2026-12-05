@@ -309,3 +309,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 button.ghost { background: transparent; }
 button.start:hover:not(:disabled) { border-color: rgba(53, 224, 161, 0.5); color: var(--on); box-shadow: 0 0 18px rgba(53, 224, 161, 0.12); }
 button.stop:hover:not(:disabled) { border-color: rgba(251, 113, 133, 0.5); color: var(--off); box-shadow: 0 0 18px rgba(251, 113, 133, 0.12); }
+
+/* release / install bar */
+.release-bar { display: flex; align-items: center; gap: 10px; padding: 0 22px 14px; }
+.release-bar .rel { font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); }

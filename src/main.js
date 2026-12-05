@@ -102,6 +102,29 @@ function syncHead() {
   const pill = $("detail-state");
   pill.textContent = state;
   pill.className = "state " + state;
+  renderRelease(b);
+}
+
+/* ---------- release / install ---------- */
+let updatesCache = null;
+async function renderRelease(b) {
+  const el = $("detail-release");
+  if (!el) return;
+  if (!hasTauri) { el.innerHTML = ""; return; }
+  if (updatesCache === null) {
+    try { updatesCache = await invoke("check_updates"); } catch { updatesCache = []; }
+  }
+  const u = (updatesCache || []).find((x) => x.name === b.name) || {};
+  const inst = u.installed || "none";
+  const lat = u.latest || "?";
+  el.innerHTML =
+    `<span class="rel">installed v${esc(inst)} &rarr; latest v${esc(lat)}</span>` +
+    (u.update_available ? `<button id="btn-install" class="start">install / update</button>` : "") +
+    `<button id="btn-uninstall" class="ghost">uninstall</button>`;
+  const bi = $("btn-install");
+  if (bi) bi.onclick = async () => { bi.disabled = true; try { await invoke("install_bot", { name: b.name }); } finally { updatesCache = null; renderRelease(b); } };
+  const bu = $("btn-uninstall");
+  if (bu) bu.onclick = async () => { await invoke("uninstall_bot", { name: b.name }); updatesCache = null; renderRelease(b); };
 }
 
 /* ---------- config form ---------- */
