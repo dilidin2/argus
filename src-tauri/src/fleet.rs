@@ -173,14 +173,16 @@ pub fn start_bot(cfg: &config::FleetConfig, name: &str) -> Result<u32, String> {
 
 /// Reap exited children so stopped bots do not linger as zombies under argus.
 pub fn start_reaper() {
-    std::thread::spawn(|| loop {
-        let mut status = 0;
-        // SAFETY: waitpid(-1, ...) on our own children; status is a valid out param.
-        let pid = unsafe { libc::waitpid(-1, &mut status, libc::WNOHANG) };
-        if pid > 0 {
-            continue;
+    std::thread::spawn(|| {
+        loop {
+            let mut status = 0;
+            // SAFETY: waitpid(-1, ...) on our own children; status is a valid out param.
+            let pid = unsafe { libc::waitpid(-1, &mut status, libc::WNOHANG) };
+            if pid > 0 {
+                continue;
+            }
+            std::thread::sleep(Duration::from_secs(2));
         }
-        std::thread::sleep(Duration::from_secs(2));
     });
 }
 
@@ -228,10 +230,11 @@ mod tests {
             // stat format: pid (comm) state ppid ...
             let Some(rp) = stat.rfind(')') else { continue };
             let rest: Vec<&str> = stat[rp + 1..].split_whitespace().collect();
-            if rest.first() == Some(&"Z") && rest.get(1) == Some(&me.as_str()) {
-                if let Ok(p) = pid.parse() {
-                    out.push(p);
-                }
+            if rest.first() == Some(&"Z")
+                && rest.get(1) == Some(&me.as_str())
+                && let Ok(p) = pid.parse()
+            {
+                out.push(p);
             }
         }
         out
@@ -251,9 +254,11 @@ mod tests {
         };
         let _pid = start_bot(&cfg, "sleeper").expect("start");
         std::thread::sleep(Duration::from_secs(5));
-        assert!(zombie_children().is_empty(), "zombies left: {:?}", zombie_children());
-        let _ = std::fs::remove_file(
-            config::captured_log_dir().join("sleeper.log"),
+        assert!(
+            zombie_children().is_empty(),
+            "zombies left: {:?}",
+            zombie_children()
         );
+        let _ = std::fs::remove_file(config::captured_log_dir().join("sleeper.log"));
     }
 }
