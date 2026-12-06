@@ -4345,6 +4345,7 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 [[package]]
 name = "twitch-auth"
 version = "0.1.0"
+source = "git+https://github.com/dilidin2/twitch-auth?branch=main#a02eacdeaf6337866313b94f4433bf69f6699e0b"
 dependencies = [
  "anyhow",
  "reqwest 0.12.28",

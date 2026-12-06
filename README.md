@@ -20,7 +20,7 @@ GUI hub for a fleet of Twitch bots: phonema, kairos, visema, melos, logos, lexis
 
 - Rust stable.
 - Linux build deps: `libwebkit2gtk-4.1-dev`, `libssl-dev`, `pkg-config`.
-- The `twitch-auth` crate as a path dependency at `../../twitch-auth`.
+- The `twitch-auth` crate is fetched from GitHub and pinned in `Cargo.lock`.
 - `TWITCH_CLIENT_ID` in the process environment or in `~/.local/state/argus/.env`.
 
 ## Build and run
