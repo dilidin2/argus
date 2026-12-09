@@ -115,6 +115,18 @@ fn expand_tilde(s: &str) -> String {
     s.to_string()
 }
 
+/// Resolve the CLI args for a bot start. When `use_bot_account` is set and
+/// the fleet store holds a bot token, add `--bot` (lexis runs as the bot
+/// account only when one is logged in; fleets without a bot account run it
+/// as the broadcaster). An explicit `--bot` in `args` always wins.
+fn resolve_launch_args(bot: &config::BotConfig, has_bot_token: bool) -> Vec<String> {
+    let mut args = bot.args.clone();
+    if bot.use_bot_account && has_bot_token && !args.iter().any(|a| a == "--bot") {
+        args.push("--bot".into());
+    }
+    args
+}
+
 /// Start a bot detached (new session). Captures stdout+stderr into the
 /// Argus-managed log file unless the bot defines its own log_path.
 pub fn start_bot(cfg: &config::FleetConfig, name: &str) -> Result<u32, String> {
@@ -144,7 +156,8 @@ pub fn start_bot(cfg: &config::FleetConfig, name: &str) -> Result<u32, String> {
     let log_err = log_file.try_clone().map_err(|e| e.to_string())?;
 
     let mut cmd = Command::new(&binary);
-    cmd.args(&bot.args)
+    let has_bot_token = twitch_auth::store::load(twitch_auth::Account::Bot).is_some();
+    cmd.args(resolve_launch_args(bot, has_bot_token))
         .stdin(Stdio::null())
         .stdout(Stdio::from(log_file))
         .stderr(Stdio::from(log_err));
@@ -250,6 +263,7 @@ mod tests {
                 channel: String::new(),
                 log_path: None,
                 args: vec!["1".into()],
+                use_bot_account: false,
             }],
         };
         let _pid = start_bot(&cfg, "sleeper").expect("start");
@@ -260,5 +274,28 @@ mod tests {
             zombie_children()
         );
         let _ = std::fs::remove_file(config::captured_log_dir().join("sleeper.log"));
+    }
+
+    fn bot_cfg(args: Vec<String>, use_bot_account: bool) -> config::BotConfig {
+        config::BotConfig {
+            name: "x".into(),
+            binary: "/bin/true".into(),
+            channel: String::new(),
+            log_path: None,
+            args,
+            use_bot_account,
+        }
+    }
+
+    #[test]
+    fn launch_args_add_bot_only_with_token() {
+        assert_eq!(resolve_launch_args(&bot_cfg(vec![], true), true), ["--bot"]);
+        assert_eq!(resolve_launch_args(&bot_cfg(vec![], true), false), Vec::<String>::new());
+        assert_eq!(resolve_launch_args(&bot_cfg(vec![], false), true), Vec::<String>::new());
+        // explicit --bot in args is never duplicated
+        assert_eq!(
+            resolve_launch_args(&bot_cfg(vec!["--bot".into()], true), true),
+            ["--bot"]
+        );
     }
 }

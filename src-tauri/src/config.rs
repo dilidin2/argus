@@ -22,6 +22,12 @@ pub struct BotConfig {
     /// Extra CLI args passed to the binary on start.
     #[serde(default)]
     pub args: Vec<String>,
+    /// When true, the binary is launched with `--bot` if the fleet store
+    /// holds a bot token, and without it otherwise. For bots that can run
+    /// either as the bot account or as the broadcaster (lexis). Explicit
+    /// `--bot` in `args` always wins.
+    #[serde(default)]
+    pub use_bot_account: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -78,6 +84,7 @@ fn default_fleet() -> FleetConfig {
                 channel: "phonema_".into(),
                 log_path: None,
                 args: vec![],
+                use_bot_account: false,
             },
             BotConfig {
                 name: "kairos".into(),
@@ -85,6 +92,7 @@ fn default_fleet() -> FleetConfig {
                 channel: "spellingbees".into(),
                 log_path: Some("~/.local/state/kairos/kairos-{date}.log".into()),
                 args: vec![],
+                use_bot_account: false,
             },
             BotConfig {
                 name: "visema".into(),
@@ -92,6 +100,7 @@ fn default_fleet() -> FleetConfig {
                 channel: "spellacervi".into(),
                 log_path: None,
                 args: vec![],
+                use_bot_account: false,
             },
             BotConfig {
                 name: "melos".into(),
@@ -99,6 +108,7 @@ fn default_fleet() -> FleetConfig {
                 channel: "spellacervi".into(),
                 log_path: None,
                 args: vec![],
+                use_bot_account: false,
             },
             BotConfig {
                 name: "logos".into(),
@@ -106,15 +116,17 @@ fn default_fleet() -> FleetConfig {
                 channel: String::new(),
                 log_path: None,
                 args: vec![],
+                use_bot_account: false,
             },
             BotConfig {
                 name: "lexis".into(),
                 binary: bin("lexis"),
                 channel: "spellacervi".into(),
                 log_path: None,
-                // lexis needs --bot to chat as the bot account; without it
-                // it runs in broadcaster mode (writes as the broadcaster).
-                args: vec!["--bot".into()],
+                args: vec![],
+                // lexis runs as the bot account when one is logged in
+                // (token in the fleet store), otherwise as broadcaster.
+                use_bot_account: true,
             },
         ],
     }
