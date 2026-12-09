@@ -112,7 +112,9 @@ fn default_fleet() -> FleetConfig {
                 binary: bin("lexis"),
                 channel: "spellacervi".into(),
                 log_path: None,
-                args: vec![],
+                // lexis needs --bot to chat as the bot account; without it
+                // it runs in broadcaster mode (writes as the broadcaster).
+                args: vec!["--bot".into()],
             },
         ],
     }
