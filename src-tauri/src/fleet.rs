@@ -290,8 +290,14 @@ mod tests {
     #[test]
     fn launch_args_add_bot_only_with_token() {
         assert_eq!(resolve_launch_args(&bot_cfg(vec![], true), true), ["--bot"]);
-        assert_eq!(resolve_launch_args(&bot_cfg(vec![], true), false), Vec::<String>::new());
-        assert_eq!(resolve_launch_args(&bot_cfg(vec![], false), true), Vec::<String>::new());
+        assert_eq!(
+            resolve_launch_args(&bot_cfg(vec![], true), false),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            resolve_launch_args(&bot_cfg(vec![], false), true),
+            Vec::<String>::new()
+        );
         // explicit --bot in args is never duplicated
         assert_eq!(
             resolve_launch_args(&bot_cfg(vec!["--bot".into()], true), true),
