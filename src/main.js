@@ -106,9 +106,14 @@ function syncHead() {
   const helpEl = $("detail-help");
   if (helpEl) {
     const steps = Array.isArray(b.help) ? b.help : [];
-    helpEl.innerHTML = steps.length
-      ? `<details><summary>how to use</summary><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></details>`
-      : "";
+    const key = JSON.stringify(steps);
+    if (key !== helpKey) {
+      // rebuild only on change: replacing innerHTML would reset the open/closed state
+      helpKey = key;
+      helpEl.innerHTML = steps.length
+        ? `<details><summary>how to use</summary><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></details>`
+        : "";
+    }
   }
   const rs = $("btn-runstop");
   rs.textContent = b.running ? "stop" : "start";
@@ -124,6 +129,7 @@ function syncHead() {
 
 /* ---------- release / install ---------- */
 let updatesCache = null;
+let helpKey = null;
 async function renderRelease(b) {
   const el = $("detail-release");
   if (!el) return;
