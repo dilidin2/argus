@@ -51,7 +51,11 @@ fn scan_processes(names: &[String]) -> Vec<(u32, String, String)> {
                 .file_name()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| name.clone());
-            if comm == base || cmdline.contains(&base) {
+            // Match on the executable name (comm) or on the full binary
+            // path in cmdline. A bare substring match on the name would
+            // false-positive on unrelated processes mentioning it (e.g.
+            // "keryx_test_server.py" for the bot "keryx").
+            if comm == base || cmdline.contains(name) {
                 out.push((pid, comm, cmdline));
                 break;
             }
@@ -67,11 +71,13 @@ pub fn list_fleet(cfg: &config::FleetConfig) -> Vec<BotStatus> {
     cfg.bots
         .iter()
         .map(|b| {
+            let base = std::path::Path::new(&b.binary)
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| b.name.clone());
             let match_pid = procs
                 .iter()
-                .find(|(_, _, cmdline)| {
-                    cmdline.contains(&b.binary) || cmdline.contains(b.name.as_str())
-                })
+                .find(|(_, comm, cmdline)| *comm == base || cmdline.contains(&b.binary))
                 .map(|(pid, _, _)| *pid);
             BotStatus {
                 name: b.name.clone(),
@@ -285,6 +291,22 @@ mod tests {
             args,
             use_bot_account,
         }
+    }
+
+    #[test]
+    fn cmdline_substring_does_not_match() {
+        // A process whose cmdline merely mentions a bot name (like the old
+        // keryx test server) must not be reported as that bot running.
+        let _ = Command::new("/bin/bash")
+            .args(["-c", "echo keryx; :"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+        std::thread::sleep(Duration::from_millis(300));
+        let procs = scan_processes(&["/nonexistent/keryx".to_string()]);
+        assert!(procs
+            .iter()
+            .all(|(_, _, cmd)| !cmd.contains("echo keryx")));
     }
 
     #[test]

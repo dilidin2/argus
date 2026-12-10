@@ -10,7 +10,7 @@ let fleetData = [];
 let currentBot = null;
 
 /* ---------- identity ---------- */
-const HUE = { phonema: 190, kairos: 258, visema: 320, melos: 42, logos: 150, lexis: 217 };
+const HUE = { phonema: 190, kairos: 258, visema: 320, melos: 42, logos: 150, lexis: 217, keryx: 8 };
 const hueOf = (n) => HUE[n] ?? 258;
 const GLYPH = {
   phonema: '<path d="M4 10v4M8 7.5v9M12 4.5v15M16 7.5v9M20 10v4"/>',
@@ -19,6 +19,7 @@ const GLYPH = {
   melos: '<path d="M9.5 17.5V5.5l10-2v12"/><circle cx="7" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/>',
   logos: '<path d="M4 5.5h16V16H9l-5 4.5V5.5Z"/>',
   lexis: '<path d="M12 6.5C10 5 7.5 4.5 4 4.5v13c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2v-13c-3.5 0-6 .5-8 2ZM12 6.5v13"/>',
+  keryx: '<path d="M3.5 10.5v3h3l8 5V5.5l-8 5h-3Z"/><path d="M18 9a5 5 0 0 1 0 6"/>',
 };
 const glyphSvg = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${GLYPH[n] || ""}</svg>`;
 
