@@ -67,11 +67,35 @@ async fn client() -> reqwest::Result<reqwest::Client> {
         .build()
 }
 
+/// Token for the GitHub API: unauthenticated calls hit the 60/h rate limit.
+/// Order: env vars, then `gh auth token` (gh stores it in the keyring).
+fn github_token() -> Option<String> {
+    for var in ["GH_TOKEN", "GITHUB_TOKEN"] {
+        if let Ok(t) = std::env::var(var)
+            && !t.trim().is_empty()
+        {
+            return Some(t);
+        }
+    }
+    let out = std::process::Command::new("gh")
+        .args(["auth", "token"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let t = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if t.is_empty() { None } else { Some(t) }
+}
+
 async fn latest_release(name: &str) -> Result<(String, String, String), String> {
     let client = client().await.map_err(|e| e.to_string())?;
     let url = format!("https://api.github.com/repos/{ORG}/{name}/releases/latest");
-    let resp: serde_json::Value = client
-        .get(&url)
+    let mut req = client.get(&url);
+    if let Some(tok) = github_token() {
+        req = req.bearer_auth(tok);
+    }
+    let resp: serde_json::Value = req
         .send()
         .await
         .map_err(|e| e.to_string())?
@@ -106,7 +130,10 @@ pub async fn check_updates() -> Vec<UpdateInfo> {
     let mut out = Vec::new();
     for bot in &cfg.bots {
         let installed = installed_version(&bot.name);
-        let latest = latest_release(&bot.name).await.ok().map(|(tag, _, _)| tag);
+        let latest = latest_release(&bot.name)
+            .await
+            .ok()
+            .map(|(tag, _, _)| tag.trim_start_matches('v').to_string());
         let update_available = match (&installed, &latest) {
             (Some(i), Some(l)) => i != l,
             (None, Some(_)) => true,
@@ -115,7 +142,7 @@ pub async fn check_updates() -> Vec<UpdateInfo> {
         out.push(UpdateInfo {
             name: bot.name.clone(),
             installed,
-            latest: latest.map(|t| t.trim_start_matches('v').to_string()),
+            latest,
             update_available,
         });
     }
