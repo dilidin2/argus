@@ -23,6 +23,20 @@ pub struct BotStatus {
     /// Whether argus launches this bot with `--bot` (bot account when the
     /// fleet store holds a bot token).
     pub use_bot_account: bool,
+    /// False for bots whose binary does not implement (or need) `--bot`;
+    /// the GUI hides the toggle and argus never passes the flag.
+    pub supports_bot_account: bool,
+}
+
+/// Bots whose binary does not implement the `--bot` flag, or does not need
+/// it: phonema parses argv[1] as its config path (a stray `--bot` breaks
+/// startup), melos picks the bot account internally via
+/// `preferred_chat_account`, logos and keryx ignore CLI args. Keep in sync
+/// when a new bot is added to the fleet.
+const NO_BOT_ACCOUNT: &[&str] = &["phonema", "logos", "melos", "keryx"];
+
+pub fn bot_account_supported(name: &str) -> bool {
+    !NO_BOT_ACCOUNT.contains(&name)
 }
 
 /// Scan /proc and return (pid, name) for every process whose comm or cmdline
@@ -93,6 +107,7 @@ pub fn list_fleet(cfg: &config::FleetConfig) -> Vec<BotStatus> {
                 installed: resolve_binary(&b.binary).is_some(),
                 help: b.help.clone(),
                 use_bot_account: b.use_bot_account,
+                supports_bot_account: bot_account_supported(&b.name),
             }
         })
         .collect()
@@ -134,7 +149,11 @@ fn expand_tilde(s: &str) -> String {
 /// as the broadcaster). An explicit `--bot` in `args` always wins.
 fn resolve_launch_args(bot: &config::BotConfig, has_bot_token: bool) -> Vec<String> {
     let mut args = bot.args.clone();
-    if bot.use_bot_account && has_bot_token && !args.iter().any(|a| a == "--bot") {
+    if bot.use_bot_account
+        && has_bot_token
+        && bot_account_supported(&bot.name)
+        && !args.iter().any(|a| a == "--bot")
+    {
         args.push("--bot".into());
     }
     args
@@ -300,6 +319,21 @@ mod tests {
             use_bot_account,
             help: Vec::new(),
         }
+    }
+
+    #[test]
+    fn unsupported_bots_never_get_the_bot_flag() {
+        for name in NO_BOT_ACCOUNT {
+            let mut b = bot_cfg(vec![], true);
+            b.name = (*name).into();
+            assert!(
+                !resolve_launch_args(&b, true).iter().any(|a| a == "--bot"),
+                "{name} must never receive --bot"
+            );
+        }
+        let mut b = bot_cfg(vec![], true);
+        b.name = "kairos".into();
+        assert!(resolve_launch_args(&b, true).contains(&"--bot".to_string()));
     }
 
     #[test]

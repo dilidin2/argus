@@ -124,10 +124,13 @@ function syncHead() {
     try { await invoke(b.running ? "stop_bot" : "start_bot", { name: b.name }); }
     finally { await refreshFleet(); }
   };
+  const acctRow = $("acct-row");
   const acct = $("chk-botacct");
-  if (acct) {
+  if (acctRow && acct) {
+    const supported = !!b.supports_bot_account;
+    acctRow.style.display = supported ? "" : "none";
     acct.checked = !!b.use_bot_account;
-    acct.disabled = !invoke;
+    acct.disabled = !invoke || !supported;
     acct.onchange = async () => {
       acct.disabled = true;
       try { await invoke("set_use_bot_account", { name: b.name, value: acct.checked }); }
@@ -321,12 +324,12 @@ async function loadLog() {
 /* ---------- mock ---------- */
 const MOCK = {
   fleet: [
-    { name: "phonema", channel: "phonema_", running: true, pid: 42101, installed: true, use_bot_account: false },
-    { name: "kairos", channel: "spellingbees", running: true, pid: 42102, installed: true, use_bot_account: false },
-    { name: "visema", channel: "spellacervi", running: false, pid: null, installed: true, use_bot_account: false },
-    { name: "melos", channel: "spellacervi", running: true, pid: 42103, installed: true, use_bot_account: false },
-    { name: "logos", channel: "", running: false, pid: null, installed: false, use_bot_account: false },
-    { name: "lexis", channel: "spellacervi", running: true, pid: 42104, installed: true, use_bot_account: true },
+    { name: "phonema", channel: "phonema_", running: true, pid: 42101, installed: true, use_bot_account: false, supports_bot_account: false },
+    { name: "kairos", channel: "spellingbees", running: true, pid: 42102, installed: true, use_bot_account: false, supports_bot_account: true },
+    { name: "visema", channel: "spellacervi", running: false, pid: null, installed: true, use_bot_account: false, supports_bot_account: true },
+    { name: "melos", channel: "spellacervi", running: true, pid: 42103, installed: true, use_bot_account: false, supports_bot_account: false },
+    { name: "logos", channel: "", running: false, pid: null, installed: false, use_bot_account: false, supports_bot_account: false },
+    { name: "lexis", channel: "spellacervi", running: true, pid: 42104, installed: true, use_bot_account: true, supports_bot_account: true },
   ],
   logs: {
     melos: "[melos] eventsub connected\n[melos] !song request from 'lofi_cat'\n[melos] playing: lofi beats",

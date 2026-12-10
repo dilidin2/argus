@@ -55,6 +55,9 @@ use auth::{AuthState, auth_login, auth_logout, auth_poll, auth_status};
 
 #[tauri::command]
 fn set_use_bot_account(name: String, value: bool) -> Result<Vec<BotStatus>, String> {
+    if !fleet::bot_account_supported(&name) {
+        return Err(format!("{name} does not support the bot account flag"));
+    }
     let mut cfg = config::load_or_default();
     let bot = cfg
         .bots
