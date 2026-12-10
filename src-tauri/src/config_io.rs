@@ -17,6 +17,7 @@ fn config_file(name: &str) -> Option<PathBuf> {
         "logos" => c.join("logos/logos_config.yaml"),
         "lexis" => c.join("lexis/config.json"),
         "visema" => c.join("visema/config.yaml"),
+        "keryx" => c.join("keryx/config.yaml"),
         _ => return None,
     };
     p.exists().then_some(p)

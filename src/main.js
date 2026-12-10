@@ -138,6 +138,34 @@ async function renderRelease(b) {
 }
 
 /* ---------- config form ---------- */
+let lastCfg = null;
+const TEST_KINDS = {
+  follow: "follow",
+  subscribe: "sub",
+  raid: "raid",
+  cheer: "cheer",
+  moderation: "ban",
+  predictions: "prediction",
+  redemptions: "redeem",
+};
+function testButton(alertKey) {
+  const btn = document.createElement("button");
+  btn.className = "ghost test-btn";
+  btn.textContent = "test";
+  btn.title = "Send a fake alert to the overlay";
+  btn.onclick = async () => {
+    const port = (lastCfg && lastCfg.port) || 3210;
+    const kind = TEST_KINDS[alertKey] || alertKey;
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/test/${kind}`, { method: "POST" });
+      btn.textContent = r.ok ? "sent" : "fail";
+    } catch {
+      btn.textContent = "fail";
+    }
+    setTimeout(() => { btn.textContent = "test"; }, 1500);
+  };
+  return btn;
+}
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function humanize(k) { return k.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()); }
 
@@ -179,7 +207,11 @@ function controlFor(field, onChange) {
     sw.className = "switch";
     sw.innerHTML = `<input type="checkbox" ${value ? "checked" : ""}><span class="track"></span><span class="thumb"></span>`;
     sw.querySelector("input").onchange = (e) => onChange(e.target.checked);
-    row.append(label, sw);
+    const right = document.createElement("span");
+    right.className = "row-right";
+    right.append(sw);
+    if (field.path[0] === "alerts") right.append(testButton(field.key));
+    row.append(label, right);
     return row;
   }
   const wrap = document.createElement("div");
@@ -217,13 +249,14 @@ function controlFor(field, onChange) {
 }
 
 function renderConfig(cfg) {
+  lastCfg = cfg;
   formEl.innerHTML = "";
   for (const [sectionKey, sectionVal] of Object.entries(cfg)) {
     const section = document.createElement("div");
     section.className = "cfg-section";
     const fields = [];
     if (sectionVal && typeof sectionVal === "object" && !Array.isArray(sectionVal)) {
-      leaves(sectionVal, [], fields);
+      leaves(sectionVal, [sectionKey], fields);
     } else {
       leaves({ [sectionKey]: sectionVal }, [], fields);
     }

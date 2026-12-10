@@ -200,6 +200,8 @@ body {
 
 /* toggle */
 .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.row-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+button.test-btn { font-size: 11px; padding: 3px 10px; }
 .toggle-row > label { font-size: 13px; color: var(--text); font-weight: 500; }
 .switch { position: relative; width: 44px; height: 24px; flex: 0 0 auto; }
 .switch input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
