@@ -154,6 +154,8 @@ body {
 .state.running { color: var(--on); border-color: rgba(53,224,161,0.4); background: rgba(53,224,161,0.08); }
 .state.stopped { color: var(--off); border-color: rgba(251,113,133,0.35); background: rgba(251,113,133,0.07); }
 .state.missing { color: var(--warn); border-color: rgba(251,191,36,0.35); background: rgba(251,191,36,0.07); }
+.acct-row { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); user-select: none; }
+.acct-row input { accent-color: var(--on); }
 
 .detail-grid {
   flex: 1; min-height: 0;

@@ -54,6 +54,19 @@ fn set_config(
 use auth::{AuthState, auth_login, auth_logout, auth_poll, auth_status};
 
 #[tauri::command]
+fn set_use_bot_account(name: String, value: bool) -> Result<Vec<BotStatus>, String> {
+    let mut cfg = config::load_or_default();
+    let bot = cfg
+        .bots
+        .iter_mut()
+        .find(|b| b.name == name)
+        .ok_or_else(|| format!("unknown bot: {name}"))?;
+    bot.use_bot_account = value;
+    config::save(&cfg)?;
+    Ok(fleet::list_fleet(&cfg))
+}
+
+#[tauri::command]
 async fn check_updates() -> Vec<install::UpdateInfo> {
     install::check_updates().await
 }
@@ -87,6 +100,7 @@ pub fn run() {
             read_merged_log,
             get_config,
             set_config,
+            set_use_bot_account,
             auth_status,
             auth_login,
             auth_poll,

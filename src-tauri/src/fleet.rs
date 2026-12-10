@@ -20,6 +20,9 @@ pub struct BotStatus {
     pub installed: bool,
     /// User-facing "how to use" steps (from fleet.json).
     pub help: Vec<String>,
+    /// Whether argus launches this bot with `--bot` (bot account when the
+    /// fleet store holds a bot token).
+    pub use_bot_account: bool,
 }
 
 /// Scan /proc and return (pid, name) for every process whose comm or cmdline
@@ -89,6 +92,7 @@ pub fn list_fleet(cfg: &config::FleetConfig) -> Vec<BotStatus> {
                 binary: b.binary.clone(),
                 installed: resolve_binary(&b.binary).is_some(),
                 help: b.help.clone(),
+                use_bot_account: b.use_bot_account,
             }
         })
         .collect()
@@ -294,6 +298,7 @@ mod tests {
             log_path: None,
             args,
             use_bot_account,
+            help: Vec::new(),
         }
     }
 

@@ -124,6 +124,16 @@ function syncHead() {
     try { await invoke(b.running ? "stop_bot" : "start_bot", { name: b.name }); }
     finally { await refreshFleet(); }
   };
+  const acct = $("chk-botacct");
+  if (acct) {
+    acct.checked = !!b.use_bot_account;
+    acct.disabled = !invoke;
+    acct.onchange = async () => {
+      acct.disabled = true;
+      try { await invoke("set_use_bot_account", { name: b.name, value: acct.checked }); }
+      finally { await refreshFleet(); }
+    };
+  }
   renderRelease(b);
 }
 
@@ -311,12 +321,12 @@ async function loadLog() {
 /* ---------- mock ---------- */
 const MOCK = {
   fleet: [
-    { name: "phonema", channel: "phonema_", running: true, pid: 42101, installed: true },
-    { name: "kairos", channel: "spellingbees", running: true, pid: 42102, installed: true },
-    { name: "visema", channel: "spellacervi", running: false, pid: null, installed: true },
-    { name: "melos", channel: "spellacervi", running: true, pid: 42103, installed: true },
-    { name: "logos", channel: "", running: false, pid: null, installed: false },
-    { name: "lexis", channel: "spellacervi", running: true, pid: 42104, installed: true },
+    { name: "phonema", channel: "phonema_", running: true, pid: 42101, installed: true, use_bot_account: false },
+    { name: "kairos", channel: "spellingbees", running: true, pid: 42102, installed: true, use_bot_account: false },
+    { name: "visema", channel: "spellacervi", running: false, pid: null, installed: true, use_bot_account: false },
+    { name: "melos", channel: "spellacervi", running: true, pid: 42103, installed: true, use_bot_account: false },
+    { name: "logos", channel: "", running: false, pid: null, installed: false, use_bot_account: false },
+    { name: "lexis", channel: "spellacervi", running: true, pid: 42104, installed: true, use_bot_account: true },
   ],
   logs: {
     melos: "[melos] eventsub connected\n[melos] !song request from 'lofi_cat'\n[melos] playing: lofi beats",

@@ -1,6 +1,6 @@
 //! Fleet configuration: ~/.config/argus/fleet.json
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +47,21 @@ pub fn config_dir() -> PathBuf {
 
 pub fn config_path() -> PathBuf {
     config_dir().join("fleet.json")
+}
+
+/// Writes the fleet config atomically (temp file + rename): a torn write
+/// would make `load_or_default` fall back to the built-in defaults and
+/// silently drop user-added bots.
+pub fn save_to(path: &Path, cfg: &FleetConfig) -> Result<(), String> {
+    let tmp = path.with_extension("json.tmp");
+    let text = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn save(cfg: &FleetConfig) -> Result<(), String> {
+    save_to(&config_path(), cfg)
 }
 
 pub fn state_dir() -> PathBuf {
@@ -138,5 +153,33 @@ fn default_fleet() -> FleetConfig {
                 help: Vec::new(),
             },
         ],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_roundtrips_use_bot_account() {
+        let dir = std::env::temp_dir().join("argus_config_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("fleet.json");
+        let cfg = FleetConfig {
+            bots: vec![BotConfig {
+                name: "x".into(),
+                binary: "/bin/true".into(),
+                channel: String::new(),
+                log_path: None,
+                args: vec![],
+                use_bot_account: true,
+                help: vec![],
+            }],
+        };
+        save_to(&path, &cfg).unwrap();
+        let raw = std::fs::read_to_string(&path).unwrap();
+        let back: FleetConfig = serde_json::from_str(&raw).unwrap();
+        assert!(back.bots[0].use_bot_account);
+        std::fs::remove_file(&path).unwrap();
     }
 }
