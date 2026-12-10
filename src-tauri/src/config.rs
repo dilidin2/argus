@@ -28,6 +28,9 @@ pub struct BotConfig {
     /// `--bot` in `args` always wins.
     #[serde(default)]
     pub use_bot_account: bool,
+    /// Short user-facing steps shown in the UI ("how to use").
+    #[serde(default)]
+    pub help: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -85,6 +88,7 @@ fn default_fleet() -> FleetConfig {
                 log_path: None,
                 args: vec![],
                 use_bot_account: false,
+                help: Vec::new(),
             },
             BotConfig {
                 name: "kairos".into(),
@@ -93,6 +97,7 @@ fn default_fleet() -> FleetConfig {
                 log_path: Some("~/.local/state/kairos/kairos-{date}.log".into()),
                 args: vec![],
                 use_bot_account: false,
+                help: Vec::new(),
             },
             BotConfig {
                 name: "visema".into(),
@@ -101,6 +106,7 @@ fn default_fleet() -> FleetConfig {
                 log_path: None,
                 args: vec![],
                 use_bot_account: false,
+                help: Vec::new(),
             },
             BotConfig {
                 name: "melos".into(),
@@ -109,6 +115,7 @@ fn default_fleet() -> FleetConfig {
                 log_path: None,
                 args: vec![],
                 use_bot_account: false,
+                help: Vec::new(),
             },
             BotConfig {
                 name: "logos".into(),
@@ -117,6 +124,7 @@ fn default_fleet() -> FleetConfig {
                 log_path: None,
                 args: vec![],
                 use_bot_account: false,
+                help: Vec::new(),
             },
             BotConfig {
                 name: "lexis".into(),
@@ -127,6 +135,7 @@ fn default_fleet() -> FleetConfig {
                 // lexis runs as the bot account when one is logged in
                 // (token in the fleet store), otherwise as broadcaster.
                 use_bot_account: true,
+                help: Vec::new(),
             },
         ],
     }

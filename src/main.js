@@ -103,6 +103,13 @@ function syncHead() {
   const pill = $("detail-state");
   pill.textContent = state;
   pill.className = "state " + state;
+  const helpEl = $("detail-help");
+  if (helpEl) {
+    const steps = Array.isArray(b.help) ? b.help : [];
+    helpEl.innerHTML = steps.length
+      ? `<details><summary>how to use</summary><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></details>`
+      : "";
+  }
   const rs = $("btn-runstop");
   rs.textContent = b.running ? "stop" : "start";
   rs.className = b.running ? "stop" : "start";

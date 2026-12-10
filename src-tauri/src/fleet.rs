@@ -18,6 +18,8 @@ pub struct BotStatus {
     pub binary: String,
     /// True when the binary path exists / resolves.
     pub installed: bool,
+    /// User-facing "how to use" steps (from fleet.json).
+    pub help: Vec<String>,
 }
 
 /// Scan /proc and return (pid, name) for every process whose comm or cmdline
@@ -86,6 +88,7 @@ pub fn list_fleet(cfg: &config::FleetConfig) -> Vec<BotStatus> {
                 pid: match_pid,
                 binary: b.binary.clone(),
                 installed: resolve_binary(&b.binary).is_some(),
+                help: b.help.clone(),
             }
         })
         .collect()
@@ -270,6 +273,7 @@ mod tests {
                 log_path: None,
                 args: vec!["1".into()],
                 use_bot_account: false,
+                help: Vec::new(),
             }],
         };
         let _pid = start_bot(&cfg, "sleeper").expect("start");
