@@ -229,7 +229,11 @@ function controlFor(field, onChange) {
     row.className = "toggle-row";
     const label = document.createElement("label");
     label.textContent = humanize(key);
-    const sw = document.createElement("span");
+    // A <label> (not a <span>): wrapping the checkbox makes a click anywhere on
+    // the switch toggle it natively. WebKitGTK (Tauri on Linux) does not expose
+    // the full hit box of the opacity:0 checkbox, so relying on the input alone
+    // left only a sliver clickable.
+    const sw = document.createElement("label");
     sw.className = "switch";
     sw.innerHTML = `<input type="checkbox" ${value ? "checked" : ""}><span class="track"></span><span class="thumb"></span>`;
     sw.querySelector("input").onchange = (e) => onChange(e.target.checked);

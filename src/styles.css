@@ -209,10 +209,13 @@ body {
 .row-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 button.test-btn { font-size: 11px; padding: 3px 10px; }
 .toggle-row > label { font-size: 13px; color: var(--text); font-weight: 500; }
-.switch { position: relative; width: 44px; height: 24px; flex: 0 0 auto; }
-.switch input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
-/* The track/thumb are painted over the transparent checkbox and would swallow
-   every click; pass them through so the input underneath receives them. */
+.switch { position: relative; width: 44px; height: 24px; flex: 0 0 auto; cursor: pointer; }
+/* The switch is a <label> wrapping the checkbox, so a click anywhere on it
+   toggles the checkbox natively. The input and the track/thumb are kept out of
+   hit-testing so the label is always the click target: WebKitGTK (Tauri on
+   Linux) does not expose the full hit box of the opacity:0 checkbox, which
+   left only a sliver clickable. */
+.switch input { position: absolute; opacity: 0; inset: 0; pointer-events: none; }
 .switch .track, .switch .thumb { pointer-events: none; }
 .switch .track {
   position: absolute; inset: 0; border-radius: 999px;
