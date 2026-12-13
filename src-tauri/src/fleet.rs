@@ -58,10 +58,12 @@ fn scan_processes(names: &[String]) -> Vec<(u32, String, String)> {
             .trim()
             .to_string();
         // Skip zombies: a detached bot that exited lingers as a zombie and
-        // would otherwise be misreported as running.
+        // would otherwise be misreported as running. In "pid (comm) state",
+        // rp is the closing paren of comm and rp + 1 is the separating space,
+        // so the state char sits at rp + 2.
         if let Ok(stat) = fs::read_to_string(entry.path().join("stat"))
             && let Some(rp) = stat.rfind(')')
-            && stat[rp + 1..].starts_with('Z')
+            && stat.get(rp + 2..rp + 3) == Some("Z")
         {
             continue;
         }
@@ -231,7 +233,14 @@ pub fn start_reaper() {
     });
 }
 
-/// Stop a bot by sending SIGTERM to its process(es).
+/// Stop a bot and everything it spawned.
+///
+/// Bots run child services (logos -> nemo-speech, phonema -> zonos3-server).
+/// Signalling only the bot orphans them to systemd and they leak: the bots
+/// only shut their children down on SIGINT (their `ctrl_c` handler), so a
+/// SIGTERM kills the bot before that cleanup ever runs. We therefore snapshot
+/// the whole process tree first, ask the bot to shut down gracefully with
+/// SIGINT, then force-kill anything still alive so no child is left behind.
 pub fn stop_bot(cfg: &config::FleetConfig, name: &str) -> Result<Vec<u32>, String> {
     let bot = cfg
         .bots
@@ -241,20 +250,91 @@ pub fn stop_bot(cfg: &config::FleetConfig, name: &str) -> Result<Vec<u32>, Strin
     let names = vec![bot.binary.clone()];
     let procs = scan_processes(&names);
     let pids: Vec<u32> = procs.iter().map(|(pid, _, _)| *pid).collect();
-    for pid in &pids {
-        let _ = Command::new("kill")
-            .args(["-TERM", &pid.to_string()])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-    }
-    // Give it a moment, then report what is still alive.
-    std::thread::sleep(Duration::from_millis(300));
-    let still = scan_processes(&names);
-    if !still.is_empty() && pids.is_empty() {
+    if pids.is_empty() {
         return Err(format!("{name} was not running"));
     }
+
+    // Snapshot the full tree while the bots are alive: once they exit, their
+    // children are reparented to systemd and can no longer be found by
+    // walking PPid links.
+    let mut tree: Vec<u32> = Vec::new();
+    for &pid in &pids {
+        tree.push(pid);
+        tree.extend(descendants_of(pid));
+    }
+    tree.sort_unstable();
+    tree.dedup();
+
+    // Graceful: SIGINT drives each bot's ctrl_c shutdown, which stops its
+    // child services itself.
+    for &pid in &pids {
+        // SAFETY: kill(2) on a pid just observed as running.
+        unsafe { libc::kill(pid as i32, libc::SIGINT) };
+    }
+
+    // Give the graceful shutdown a bounded window to finish.
+    let grace = Duration::from_millis(3000);
+    let tick = Duration::from_millis(100);
+    let mut waited = Duration::from_millis(0);
+    while waited < grace && tree.iter().any(|&p| pid_running(p)) {
+        std::thread::sleep(tick);
+        waited += tick;
+    }
+
+    // Guarantee: force-kill anything still alive so no child is orphaned.
+    for &pid in &tree {
+        if pid_running(pid) {
+            // SAFETY: kill(2) on a pid observed alive just above.
+            unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+        }
+    }
     Ok(pids)
+}
+
+/// Descendant PIDs of `root`, found by walking PPid links in /proc.
+fn descendants_of(root: u32) -> Vec<u32> {
+    let mut children: std::collections::HashMap<u32, Vec<u32>> = std::collections::HashMap::new();
+    if let Ok(entries) = fs::read_dir("/proc") {
+        for entry in entries.flatten() {
+            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            let Ok(status) = fs::read_to_string(entry.path().join("status")) else {
+                continue;
+            };
+            let Some(ppid) = status
+                .lines()
+                .find(|l| l.starts_with("PPid:"))
+                .and_then(|l| l.split_whitespace().nth(1))
+                .and_then(|v| v.parse::<u32>().ok())
+            else {
+                continue;
+            };
+            children.entry(ppid).or_default().push(pid);
+        }
+    }
+    let mut out = Vec::new();
+    let mut stack = children.get(&root).cloned().unwrap_or_default();
+    while let Some(pid) = stack.pop() {
+        out.push(pid);
+        if let Some(kids) = children.get(&pid) {
+            stack.extend(kids.iter().copied());
+        }
+    }
+    out
+}
+
+/// True if `pid` exists and is not a zombie. A zombie is already dead (the
+/// reaper reaps it) and SIGKILL on it would be a no-op, so we treat it as
+/// gone. In "pid (comm) state" the state char is at rp + 2.
+fn pid_running(pid: u32) -> bool {
+    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return false;
+    };
+    match stat.rfind(')') {
+        Some(rp) => stat.get(rp + 2..rp + 3) != Some("Z"),
+        None => false,
+    }
 }
 
 #[cfg(test)]
@@ -347,9 +427,7 @@ mod tests {
             .spawn();
         std::thread::sleep(Duration::from_millis(300));
         let procs = scan_processes(&["/nonexistent/keryx".to_string()]);
-        assert!(procs
-            .iter()
-            .all(|(_, _, cmd)| !cmd.contains("echo keryx")));
+        assert!(procs.iter().all(|(_, _, cmd)| !cmd.contains("echo keryx")));
     }
 
     #[test]
@@ -368,5 +446,82 @@ mod tests {
             resolve_launch_args(&bot_cfg(vec!["--bot".into()], true), true),
             ["--bot"]
         );
+    }
+
+    /// A fake bot that spawns a child service and then waits, mimicking
+    /// logos/phonema spawning nemo-speech/zonos3-server as a child.
+    fn spawn_fake_bot(name: &str) -> (config::FleetConfig, std::path::PathBuf, u32) {
+        let dir = std::env::temp_dir().join(format!("argus_stop_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join(format!("{name}.sh"));
+        // `tail -f /dev/null` blocks forever like sleep but keeps comm="tail"
+        // so it cannot collide with the reaper test's comm="sleep" matching.
+        std::fs::write(
+            &script,
+            "#!/bin/sh\ntail -f /dev/null & tail -f /dev/null\n",
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&script).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&script, perms).unwrap();
+        }
+        let cfg = config::FleetConfig {
+            bots: vec![config::BotConfig {
+                name: name.into(),
+                binary: script.to_string_lossy().into_owned(),
+                channel: String::new(),
+                log_path: None,
+                args: vec![],
+                use_bot_account: false,
+                help: Vec::new(),
+            }],
+        };
+        let pid = start_bot(&cfg, name).expect("start fake bot");
+        (cfg, dir, pid)
+    }
+
+    #[test]
+    fn descendants_of_finds_child_processes() {
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", "tail -f /dev/null & tail -f /dev/null"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn sh");
+        let pid = child.id();
+        std::thread::sleep(Duration::from_millis(300));
+        let desc = descendants_of(pid);
+        assert!(desc.len() >= 2, "expected the sh children, got {desc:?}");
+        for &p in std::iter::once(&pid).chain(desc.iter()) {
+            let _ = Command::new("kill")
+                .args(["-KILL", &p.to_string()])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+        let _ = child.wait();
+    }
+
+    #[test]
+    fn stop_bot_kills_child_services() {
+        let (cfg, dir, bot_pid) = spawn_fake_bot("stopbot_child_test");
+        std::thread::sleep(Duration::from_millis(300));
+
+        let children = descendants_of(bot_pid);
+        assert!(!children.is_empty(), "fake bot should have a child service");
+
+        stop_bot(&cfg, "stopbot_child_test").expect("stop fake bot");
+        std::thread::sleep(Duration::from_millis(200));
+
+        assert!(!pid_running(bot_pid), "bot should be gone after stop");
+        for &p in &children {
+            assert!(!pid_running(p), "child service {p} must not be orphaned");
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(config::captured_log_dir().join("stopbot_child_test.log"));
     }
 }
