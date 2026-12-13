@@ -211,6 +211,9 @@ button.test-btn { font-size: 11px; padding: 3px 10px; }
 .toggle-row > label { font-size: 13px; color: var(--text); font-weight: 500; }
 .switch { position: relative; width: 44px; height: 24px; flex: 0 0 auto; }
 .switch input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+/* The track/thumb are painted over the transparent checkbox and would swallow
+   every click; pass them through so the input underneath receives them. */
+.switch .track, .switch .thumb { pointer-events: none; }
 .switch .track {
   position: absolute; inset: 0; border-radius: 999px;
   background: rgba(255,255,255,0.10); border: 1px solid var(--border);
