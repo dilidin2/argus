@@ -44,7 +44,7 @@ Consequences:
 - `SPEC.md` still describes the old contract. Read this ADR first.
 
 ## ADR-002: one chat gateway, direct EventSub as the fallback
-Status: accepted, gateway implemented (2026-12-23)
+Status: accepted, implemented in the gateway and in all four bots (2026-12-23)
 
 Context: same as ADR-001. Four consumers, three slots.
 
@@ -66,6 +66,15 @@ Consequences:
 - when the gateway is absent and four bots run, the cap still binds: three get
   a slot, one backs off. ADR-001 removes the fight, not the arithmetic;
 - no bot ever deletes a subscription it did not create.
+
+Implemented on both sides: `src-tauri/src/gateway.rs` holds the subscription,
+and lexis, kairos, melos and visema each probe `127.0.0.1:8320/v1/info` at
+startup and pull `GET /v1/chat?cursor=N` when it answers. Every bot keeps its
+direct EventSub path, so each one still runs alone.
+
+The gateway subscribes as the fleet's chat account, so a bot that runs as the
+broadcaster sees the same feed through that account's view. The two views
+differ only in delivery details, not in which public messages arrive.
 
 Implemented in `src-tauri/src/gateway.rs`: two threads, no async, no web
 framework. The listener answers `GET /v1/info` and `GET /v1/chat?cursor=N` on
