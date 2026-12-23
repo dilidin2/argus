@@ -112,6 +112,28 @@ pub fn run() {
             install_bot,
             uninstall_bot
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // Closing the GUI owns the fleet: stop every bot before the
+            // process goes away, so no bot outlives its supervisor. A crash
+            // is covered by PR_SET_PDEATHSIG, which signals each bot when
+            // the spawner thread dies.
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event
+                && code.is_none()
+                && !SHUTTING_DOWN.swap(true, std::sync::atomic::Ordering::SeqCst)
+            {
+                api.prevent_exit();
+                let handle = app.clone();
+                std::thread::spawn(move || {
+                    let cfg = config::load_or_default();
+                    fleet::stop_all_bots(&cfg);
+                    handle.exit(0);
+                });
+            }
+        });
 }
+
+/// Set once the fleet shutdown started, so the second `ExitRequested` (the
+/// one `app.exit(0)` triggers) is not prevented again.
+static SHUTTING_DOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

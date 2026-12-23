@@ -1,6 +1,12 @@
 //! Bot process discovery, start and stop. Linux-only (procfs + setsid).
+//!
+//! Lifecycle contract: Argus owns the fleet. Every bot is a child process in
+//! its own session, forked by a thread that lives as long as Argus, and the
+//! kernel signals it with SIGINT when Argus dies. Closing the GUI therefore
+//! closes the bots, and a crash takes them down too.
 use std::fs;
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -8,6 +14,11 @@ use serde::Serialize;
 use crate::config;
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
+
+/// Grace period for a graceful shutdown before the force kill, per bot.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
+/// How long `start_bot` waits for the spawner thread to answer.
+const SPAWN_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct BotStatus {
@@ -161,8 +172,11 @@ fn resolve_launch_args(bot: &config::BotConfig, has_bot_token: bool) -> Vec<Stri
     args
 }
 
-/// Start a bot detached (new session). Captures stdout+stderr into the
+/// Start a bot as a child of Argus. Captures stdout+stderr into the
 /// Argus-managed log file unless the bot defines its own log_path.
+///
+/// The fork happens on the spawner thread (see [`spawner`]), never on the
+/// calling thread.
 pub fn start_bot(cfg: &config::FleetConfig, name: &str) -> Result<u32, String> {
     let bot = cfg
         .bots
@@ -182,38 +196,99 @@ pub fn start_bot(cfg: &config::FleetConfig, name: &str) -> Result<u32, String> {
     // log target: captured stdout log
     let log_dir = config::captured_log_dir();
     fs::create_dir_all(&log_dir).map_err(|e| e.to_string())?;
-    let log_file = std::fs::OpenOptions::new()
+    let log_path = log_dir.join(format!("{}.log", bot.name));
+
+    let has_bot_token = twitch_auth::store::load(twitch_auth::Account::Bot).is_some();
+    let (reply_tx, reply_rx) = mpsc::channel();
+    spawner()
+        .send(SpawnJob {
+            binary,
+            args: resolve_launch_args(bot, has_bot_token),
+            log_path,
+            reply: reply_tx,
+        })
+        .map_err(|_| "the bot spawner thread is gone".to_string())?;
+
+    reply_rx
+        .recv_timeout(SPAWN_TIMEOUT)
+        .map_err(|_| "the bot spawner thread did not answer".to_string())?
+}
+
+/// A bot start request, handed to the spawner thread.
+struct SpawnJob {
+    binary: std::path::PathBuf,
+    args: Vec<String>,
+    log_path: std::path::PathBuf,
+    reply: mpsc::Sender<Result<u32, String>>,
+}
+
+/// The single thread that forks the bots.
+///
+/// `PR_SET_PDEATHSIG` is tied to the *thread* that forked the child, and
+/// Tauri runs every command on a pooled thread that exits as soon as the
+/// command returns. A bot forked there would be signalled a millisecond after
+/// birth. One thread that lives as long as the process makes the kernel
+/// guarantee real: when Argus dies, every bot gets SIGINT.
+fn spawner() -> &'static mpsc::Sender<SpawnJob> {
+    static SPAWNER: std::sync::OnceLock<mpsc::Sender<SpawnJob>> = std::sync::OnceLock::new();
+    SPAWNER.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<SpawnJob>();
+        std::thread::Builder::new()
+            .name("bot-spawner".into())
+            .spawn(move || {
+                // The loop owns the receiver and ends only when the last
+                // sender is dropped, which is at process exit.
+                for job in rx {
+                    let result = spawn_bot(&job);
+                    let _ = job.reply.send(result);
+                }
+            })
+            .expect("could not start the bot spawner thread");
+        tx
+    })
+}
+
+/// Forks and execs one bot. Runs on the spawner thread only.
+fn spawn_bot(job: &SpawnJob) -> Result<u32, String> {
+    let log_file = fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(log_dir.join(format!("{}.log", bot.name)))
-        .map_err(|e| e.to_string())?;
-    let log_err = log_file.try_clone().map_err(|e| e.to_string())?;
+        .open(&job.log_path)
+        .map_err(|e| format!("cannot open log {}: {e}", job.log_path.display()))?;
+    let log_err = log_file
+        .try_clone()
+        .map_err(|e| format!("cannot clone the log handle: {e}"))?;
 
-    let mut cmd = Command::new(&binary);
-    let has_bot_token = twitch_auth::store::load(twitch_auth::Account::Bot).is_some();
-    cmd.args(resolve_launch_args(bot, has_bot_token))
+    let mut cmd = Command::new(&job.binary);
+    cmd.args(&job.args)
         .stdin(Stdio::null())
         .stdout(Stdio::from(log_file))
         .stderr(Stdio::from(log_err));
 
-    // Detach into a new session so the bot survives Argus exiting.
+    // SAFETY: the closure runs after fork, before exec, in the child only.
+    // Linux-only, like the rest of this module (procfs, setsid, prctl).
     #[cfg(unix)]
-    {
-        // SAFETY: closure runs after fork, before exec, in the child only.
-        unsafe {
-            cmd.pre_exec(|| {
-                if libc::setsid() == -1 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
+    unsafe {
+        cmd.pre_exec(|| {
+            // Own session, so the bot's pid is its process group id and
+            // `kill(-pgid)` reaches the services it spawned in turn
+            // (logos -> nemo-speech, phonema -> zonos3-server).
+            if libc::setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // The kernel sends SIGINT when Argus dies, crash or SIGKILL
+            // included: the fleet cannot outlive its supervisor.
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGINT as libc::c_ulong, 0, 0, 0) == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
     }
 
     let child: Child = cmd.spawn().map_err(|e| format!("spawn failed: {e}"))?;
     let pid = child.id();
-    // The bot is detached (setsid) and independent; we do not wait on it.
-    // Dropping the Child handle does not kill or reap it.
+    // The reaper thread collects the exit status; dropping the handle does
+    // not kill or reap the bot.
     drop(child);
     Ok(pid)
 }
@@ -238,9 +313,10 @@ pub fn start_reaper() {
 /// Bots run child services (logos -> nemo-speech, phonema -> zonos3-server).
 /// Signalling only the bot orphans them to systemd and they leak: the bots
 /// only shut their children down on SIGINT (their `ctrl_c` handler), so a
-/// SIGTERM kills the bot before that cleanup ever runs. We therefore snapshot
-/// the whole process tree first, ask the bot to shut down gracefully with
-/// SIGINT, then force-kill anything still alive so no child is left behind.
+/// SIGTERM kills the bot before that cleanup ever runs. Every bot is a
+/// session leader (setsid at fork), so signalling the group takes the bot
+/// and its children in one call. The tree snapshot stays as a backstop for
+/// anything that escaped the group.
 pub fn stop_bot(cfg: &config::FleetConfig, name: &str) -> Result<Vec<u32>, String> {
     let bot = cfg
         .bots
@@ -255,8 +331,8 @@ pub fn stop_bot(cfg: &config::FleetConfig, name: &str) -> Result<Vec<u32>, Strin
     }
 
     // Snapshot the full tree while the bots are alive: once they exit, their
-    // children are reparented to systemd and can no longer be found by
-    // walking PPid links.
+    // children are reparented and can no longer be found by walking PPid
+    // links.
     let mut tree: Vec<u32> = Vec::new();
     for &pid in &pids {
         tree.push(pid);
@@ -268,27 +344,86 @@ pub fn stop_bot(cfg: &config::FleetConfig, name: &str) -> Result<Vec<u32>, Strin
     // Graceful: SIGINT drives each bot's ctrl_c shutdown, which stops its
     // child services itself.
     for &pid in &pids {
-        // SAFETY: kill(2) on a pid just observed as running.
-        unsafe { libc::kill(pid as i32, libc::SIGINT) };
+        signal_group(pid, libc::SIGINT);
     }
 
-    // Give the graceful shutdown a bounded window to finish.
-    let grace = Duration::from_millis(3000);
+    wait_gone(&pids, &tree, SHUTDOWN_GRACE);
+
+    // Guarantee: force-kill anything still alive so nothing is orphaned.
+    force_kill(&pids, &tree);
+    Ok(pids)
+}
+
+/// Stop every running bot, fleet-wide.
+///
+/// Signals all groups first and waits once for the whole fleet: stopping the
+/// bots one by one would multiply the grace period by the number of bots and
+/// leave the GUI frozen for tens of seconds.
+pub fn stop_all_bots(cfg: &config::FleetConfig) -> Vec<u32> {
+    let mut groups: Vec<u32> = Vec::new();
+    let mut tree: Vec<u32> = Vec::new();
+    for bot in &cfg.bots {
+        let names = vec![bot.binary.clone()];
+        for (pid, _, _) in scan_processes(&names) {
+            if groups.contains(&pid) {
+                continue;
+            }
+            groups.push(pid);
+            tree.extend(descendants_of(pid));
+        }
+    }
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    tree.sort_unstable();
+    tree.dedup();
+
+    for &pid in &groups {
+        signal_group(pid, libc::SIGINT);
+    }
+    wait_gone(&groups, &tree, SHUTDOWN_GRACE);
+    force_kill(&groups, &tree);
+    groups
+}
+
+/// Signal a whole process group. Bots are session leaders, so their pid is
+/// their process group id and a negative pid addresses the group.
+fn signal_group(pid: u32, sig: libc::c_int) {
+    // SAFETY: kill(2) with a negative pid signals that process group.
+    unsafe {
+        libc::kill(-(pid as i32), sig);
+    }
+}
+
+/// Sleep until every listed pid is gone, or `grace` runs out.
+fn wait_gone(groups: &[u32], tree: &[u32], grace: Duration) {
     let tick = Duration::from_millis(100);
     let mut waited = Duration::from_millis(0);
-    while waited < grace && tree.iter().any(|&p| pid_running(p)) {
+    let alive = || {
+        groups.iter().chain(tree.iter()).any(|&p| pid_running(p))
+    };
+    while waited < grace && alive() {
         std::thread::sleep(tick);
         waited += tick;
     }
+}
 
-    // Guarantee: force-kill anything still alive so no child is orphaned.
-    for &pid in &tree {
+/// Force-kill what survived the graceful window: the groups, then any
+/// remaining pid from the tree snapshot.
+fn force_kill(groups: &[u32], tree: &[u32]) {
+    for &pid in groups {
         if pid_running(pid) {
-            // SAFETY: kill(2) on a pid observed alive just above.
-            unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+            signal_group(pid, libc::SIGKILL);
         }
     }
-    Ok(pids)
+    for &pid in tree {
+        if pid_running(pid) && !groups.contains(&pid) {
+            // SAFETY: kill(2) on a pid observed alive just above.
+            unsafe {
+                libc::kill(pid as i32, libc::SIGKILL);
+            }
+        }
+    }
 }
 
 /// Descendant PIDs of `root`, found by walking PPid links in /proc.
@@ -523,5 +658,95 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_file(config::captured_log_dir().join("stopbot_child_test.log"));
+    }
+
+    fn sleeper(name: &str) -> config::BotConfig {
+        config::BotConfig {
+            name: name.into(),
+            binary: "/bin/sleep".into(),
+            channel: String::new(),
+            log_path: None,
+            args: vec!["60".into()],
+            use_bot_account: false,
+            help: Vec::new(),
+        }
+    }
+
+    /// (pgrp, session) from `/proc/<pid>/stat`: after `comm` come state,
+    /// ppid, pgrp, session.
+    fn group_and_session(pid: u32) -> (u32, u32) {
+        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).expect("stat");
+        let rp = stat.rfind(')').expect("paren");
+        let rest: Vec<&str> = stat[rp + 1..].split_whitespace().collect();
+        (
+            rest[2].parse().expect("pgrp"),
+            rest[3].parse().expect("session"),
+        )
+    }
+
+    #[test]
+    fn spawned_bot_leads_its_own_session() {
+        // setsid at fork is what makes `kill(-pgid)` reach the bot and the
+        // services it spawns. Without it the signal would hit Argus' own
+        // group.
+        let cfg = config::FleetConfig {
+            bots: vec![sleeper("session_leader")],
+        };
+        let pid = start_bot(&cfg, "session_leader").expect("start");
+        std::thread::sleep(Duration::from_millis(300));
+
+        let (pgrp, session) = group_and_session(pid);
+        assert_eq!(pgrp, pid, "the bot must lead its own process group");
+        assert_eq!(session, pid, "the bot must lead its own session");
+
+        stop_bot(&cfg, "session_leader").expect("stop");
+        let _ = std::fs::remove_file(config::captured_log_dir().join("session_leader.log"));
+    }
+
+    /// A fake bot script that blocks forever, so two bots can run side by
+    /// side without sharing a binary (start_bot refuses a second instance of
+    /// the same binary).
+    fn fake_bot_cfg(name: &str, dir: &std::path::Path) -> config::BotConfig {
+        let script = dir.join(format!("{name}.sh"));
+        std::fs::write(&script, "#!/bin/sh\ntail -f /dev/null\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&script).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&script, perms).unwrap();
+        }
+        config::BotConfig {
+            name: name.into(),
+            binary: script.to_string_lossy().into_owned(),
+            channel: String::new(),
+            log_path: None,
+            args: vec![],
+            use_bot_account: false,
+            help: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn stop_all_bots_stops_the_whole_fleet() {
+        let dir = std::env::temp_dir().join(format!("argus_fleet_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = config::FleetConfig {
+            bots: vec![fake_bot_cfg("fleet_a", &dir), fake_bot_cfg("fleet_b", &dir)],
+        };
+        let a = start_bot(&cfg, "fleet_a").expect("start a");
+        let b = start_bot(&cfg, "fleet_b").expect("start b");
+        std::thread::sleep(Duration::from_millis(300));
+
+        let stopped = stop_all_bots(&cfg);
+        assert!(stopped.contains(&a) && stopped.contains(&b), "both must be reported");
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!pid_running(a), "fleet_a must be gone");
+        assert!(!pid_running(b), "fleet_b must be gone");
+
+        let _ = std::fs::remove_dir_all(&dir);
+        for name in ["fleet_a", "fleet_b"] {
+            let _ = std::fs::remove_file(config::captured_log_dir().join(format!("{name}.log")));
+        }
     }
 }
