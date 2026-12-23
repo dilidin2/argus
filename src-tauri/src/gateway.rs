@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tungstenite::Message;
 
 use crate::config;
@@ -143,7 +143,9 @@ pub fn start(port: u16) -> std::io::Result<u16> {
         .spawn(session_loop)
         .map_err(std::io::Error::other)?;
 
-    log(&format!("[INFO] Chat gateway listening on 127.0.0.1:{bound}"));
+    log(&format!(
+        "[INFO] Chat gateway listening on 127.0.0.1:{bound}"
+    ));
     Ok(bound)
 }
 
@@ -241,8 +243,7 @@ fn session_loop() {
 fn session(gateway: &Arc<Gateway>) -> Result<(), String> {
     let account = twitch_auth::store::preferred_chat_account();
     let token = twitch_auth::valid_token(account).map_err(|e| e.to_string())?;
-    let client_id =
-        twitch_auth::store::client_id().map_err(|e| e.to_string())?;
+    let client_id = twitch_auth::store::client_id().map_err(|e| e.to_string())?;
     let chat_user = twitch_auth::store::load(account).ok_or("no chat token stored")?;
     let host = twitch_auth::store::load(twitch_auth::Account::Broadcaster)
         .ok_or("no broadcaster token stored")?;
@@ -254,8 +255,7 @@ fn session(gateway: &Arc<Gateway>) -> Result<(), String> {
     // counts against the cap. Only the id this gateway wrote is deleted.
     free_own_subscription(&client_id, &token);
 
-    let (mut socket, _response) =
-        tungstenite::connect(EVENTSUB_URL).map_err(|e| e.to_string())?;
+    let (mut socket, _response) = tungstenite::connect(EVENTSUB_URL).map_err(|e| e.to_string())?;
     gateway.connected.store(true, Ordering::SeqCst);
     log("[INFO] EventSub WebSocket connected");
 
@@ -265,7 +265,9 @@ fn session(gateway: &Arc<Gateway>) -> Result<(), String> {
     });
 
     while let Ok(message) = socket.read() {
-        let Message::Text(text) = message else { continue };
+        let Message::Text(text) = message else {
+            continue;
+        };
         let Ok(frame) = serde_json::from_str::<Value>(&text) else {
             continue;
         };
@@ -276,9 +278,7 @@ fn session(gateway: &Arc<Gateway>) -> Result<(), String> {
 
         match kind {
             "session_welcome" => {
-                let Some(session_id) = frame
-                    .pointer("/payload/session/id")
-                    .and_then(Value::as_str)
+                let Some(session_id) = frame.pointer("/payload/session/id").and_then(Value::as_str)
                 else {
                     continue;
                 };
@@ -344,13 +344,11 @@ fn subscribe(
         let detail: String = text.chars().take(200).collect();
         return Err(format!("HTTP {status}: {detail}"));
     }
-    Ok(serde_json::from_str::<Value>(&text)
-        .ok()
-        .and_then(|v| {
-            v.pointer("/data/0/id")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        }))
+    Ok(serde_json::from_str::<Value>(&text).ok().and_then(|v| {
+        v.pointer("/data/0/id")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    }))
 }
 
 fn delete_subscription(client_id: &str, token: &str, id: &str) {

@@ -278,7 +278,14 @@ fn spawn_bot(job: &SpawnJob) -> Result<u32, String> {
             }
             // The kernel sends SIGINT when Argus dies, crash or SIGKILL
             // included: the fleet cannot outlive its supervisor.
-            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGINT as libc::c_ulong, 0, 0, 0) == -1 {
+            if libc::prctl(
+                libc::PR_SET_PDEATHSIG,
+                libc::SIGINT as libc::c_ulong,
+                0,
+                0,
+                0,
+            ) == -1
+            {
                 return Err(std::io::Error::last_os_error());
             }
             Ok(())
@@ -399,9 +406,7 @@ fn signal_group(pid: u32, sig: libc::c_int) {
 fn wait_gone(groups: &[u32], tree: &[u32], grace: Duration) {
     let tick = Duration::from_millis(100);
     let mut waited = Duration::from_millis(0);
-    let alive = || {
-        groups.iter().chain(tree.iter()).any(|&p| pid_running(p))
-    };
+    let alive = || groups.iter().chain(tree.iter()).any(|&p| pid_running(p));
     while waited < grace && alive() {
         std::thread::sleep(tick);
         waited += tick;
@@ -739,7 +744,10 @@ mod tests {
         std::thread::sleep(Duration::from_millis(300));
 
         let stopped = stop_all_bots(&cfg);
-        assert!(stopped.contains(&a) && stopped.contains(&b), "both must be reported");
+        assert!(
+            stopped.contains(&a) && stopped.contains(&b),
+            "both must be reported"
+        );
         std::thread::sleep(Duration::from_millis(200));
         assert!(!pid_running(a), "fleet_a must be gone");
         assert!(!pid_running(b), "fleet_b must be gone");
