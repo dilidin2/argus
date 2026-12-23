@@ -64,7 +64,7 @@ bots (phonema, kairos, visema, melos, logos, lexis). The hub watches them all.
 - Scopes (`crates/visema-core/src/auth.rs:24-36`):
   - BROADCASTER: `channel:read:redemptions channel:manage:redemptions user:read:chat user:write:chat`
   - BOT: `user:bot user:read:chat user:write:chat`
-- Tokens: `~/.config/visema/token_broadcaster.json` / `token_bot.json`,
+- Tokens: the shared `twitch-auth` store, `~/.local/state/argus/tokens/*.json`,
   format `{"token": ..., "refresh": ...}` (`auth.rs:49-50`, `paths.rs:62-68`).
 - EventSub: `channel.channel_points_custom_reward_redemption.add` + `channel.chat.message`
   (`eventsub.rs:57,70`). Reward registry: `~/.config/visema/rewards.json`.
