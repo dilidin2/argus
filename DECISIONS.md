@@ -44,7 +44,7 @@ Consequences:
 - `SPEC.md` still describes the old contract. Read this ADR first.
 
 ## ADR-002: one chat gateway, direct EventSub as the fallback
-Status: accepted, implementation pending (2026-12-23)
+Status: accepted, gateway implemented (2026-12-23)
 
 Context: same as ADR-001. Four consumers, three slots.
 
@@ -66,3 +66,19 @@ Consequences:
 - when the gateway is absent and four bots run, the cap still binds: three get
   a slot, one backs off. ADR-001 removes the fight, not the arithmetic;
 - no bot ever deletes a subscription it did not create.
+
+Implemented in `src-tauri/src/gateway.rs`: two threads, no async, no web
+framework. The listener answers `GET /v1/info` and `GET /v1/chat?cursor=N` on
+127.0.0.1:8320; the session thread owns the WebSocket, keeps 2048 events and
+reconnects with a backoff that only resets after a session that lived at least
+a minute. Its subscription id lives in `<state>/eventsub_gateway.json`, so a
+restart frees the previous one instead of spending another slot.
+
+The gateway does **not** delete its subscription when Argus exits. The id file
+already prevents a leak, and deleting on every restart would blank the feed for
+the seconds between two Argus starts.
+
+Known gap: a silently half-open socket is not detected. Twitch sends a
+keepalive every 10 s, so a dead link usually surfaces as a read error, but a
+connection that stalls without closing would hang the session until the next
+Argus restart. `/v1/info` exposes `lastEventAgeSecs` so a client can notice.

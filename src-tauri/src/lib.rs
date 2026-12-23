@@ -2,6 +2,7 @@ mod auth;
 mod config;
 mod config_io;
 mod fleet;
+mod gateway;
 mod install;
 mod logs;
 
@@ -90,6 +91,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|_app| {
             fleet::start_reaper();
+            // The fleet's single EventSub session. A failure here is not
+            // fatal: the bots fall back to their own subscription.
+            if let Err(error) = gateway::start(gateway::PORT) {
+                eprintln!("[ERROR] chat gateway could not start: {error}");
+            }
             Ok(())
         })
         .manage(AuthState {
